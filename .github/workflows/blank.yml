@@ -2,50 +2,49 @@ name: Build APK
 
 # Navegador Manda pra TV - build Android nativo (Kotlin + Chaquopy).
 #
-# O que este workflow faz:
-# 1. Cria uma VM Ubuntu 22.04 no GitHub Actions.
-# 2. Instala JDK 17 + Python 3.11 (o Chaquopy EXIGE Python 3.11
-#    na maquina de build, senao falha com "Couldn't find Python 3.11").
-# 3. Instala o Gradle 8.7 e roda `gradle assembleDebug`.
-# 4. Publica o APK como artefato para download.
+# O projeto vai para o GitHub como ZIP (manda-pra-tv-navegador.zip),
+# e este workflow descompacta o ZIP na propria VM, como no exemplo
+# do RedeEmFoco. Nao precisa extrair o ZIP antes de subir.
 #
 # VERSOES TRAVADAS - conjunto compativel, nao subir uma sozinha:
 #   Gradle 8.7 + AGP 8.5.2 + Kotlin 2.0.20 + JDK 17
 #   Chaquopy 15.0.1 (suporta AGP 8.1 a 8.5) + Python 3.11
-# AGP 8.5 precisa do Gradle 8.7, e o Kotlin 2.0.20 suporta
-# AGP ate 8.5 e Gradle ate 8.8. Gradle 9 / AGP 9 quebra o
-# plugin Kotlin antigo (o erro BaseExtension da v2 do Buildozer).
-# NAO use setup-gradle com outra versao, NAO crie blank.yml.
+# Gradle 8.9 (do exemplo) nao foi usado: o Kotlin 2.0.20 suporta
+# Gradle ate 8.8, e o AGP 8.5 precisa do Gradle 8.7.
 
 on:
   push:
-    branches: [main, master]
+    branches: [main]
   workflow_dispatch:
 
 jobs:
   build:
     runs-on: ubuntu-22.04
     timeout-minutes: 120
-
     steps:
-      - name: Baixar o codigo
-        uses: actions/checkout@v4
+      - uses: actions/checkout@v4
 
-      - name: Configurar Python 3.11 (obrigatorio p/ Chaquopy)
-        uses: actions/setup-python@v5
+      - uses: actions/setup-python@v5
         with:
           python-version: "3.11"
 
-      - name: Configurar Java 17
-        uses: actions/setup-java@v4
+      - uses: actions/setup-java@v4
         with:
           distribution: temurin
           java-version: "17"
 
-      - name: Configurar Gradle 8.7
+      - name: Extrair o projeto do zip
+        run: |
+          unzip -q manda-pra-tv-navegador.zip -d projeto
+          ls -la projeto/manda-pra-tv-navegador
+
+      - name: Instalar Gradle 8.7
         uses: gradle/actions/setup-gradle@v3
         with:
           gradle-version: "8.7"
+
+      - name: Aceitar licenças do Android SDK
+        run: yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --licenses || true
 
       - name: Checar versoes
         run: |
@@ -53,13 +52,11 @@ jobs:
           python3 --version
           gradle --version
 
-      - name: Buildar o APK (debug)
+      - name: Compilar APK debug
+        working-directory: projeto/manda-pra-tv-navegador
         run: gradle assembleDebug --stacktrace
 
-      - name: Publicar o APK
-        uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v4
         with:
-          name: manda-pra-tv-navegador-apk
-          path: app/build/outputs/apk/debug/*.apk
-          if-no-files-found: error
-          retention-days: 30
+          name: manda-pra-tv-navegador-debug-apk
+          path: projeto/manda-pra-tv-navegador/app/build/outputs/apk/debug/*.apk
