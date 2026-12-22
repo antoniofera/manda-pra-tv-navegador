@@ -19,8 +19,8 @@ jobs:
         uses: gradle/actions/setup-gradle@v3
         with:
           gradle-version: "8.7"
-      - name: Aceitar licenças Android
-        run: yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --licenses || true
+      - name: Aceitar licencas Android
+        run: yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --licenses > /dev/null 2>&1 || true
       - name: Extrair e localizar projeto
         run: |
           set -e
@@ -36,8 +36,27 @@ jobs:
       - name: Compilar APK debug
         run: |
           cd "$PROJECT_DIR"
-          gradle assembleDebug --stacktrace
+          set +e
+          gradle assembleDebug --stacktrace --console=plain > build.log 2>&1
+          CODE=$?
+          tail -n 40 build.log
+          exit $CODE
+      - name: Mostrar erros de compilacao
+        if: failure()
+        run: |
+          LOG="$PROJECT_DIR/build.log"
+          test -f "$LOG" || exit 0
+          grep -nE "^e: |error:|Unresolved reference|FAILURE:|What went wrong|Caused by:|Execution failed|Compilation error|Cannot access|Type mismatch|None of the following" "$LOG" | head -n 60 | while IFS= read -r line; do
+            echo "::error::$line"
+          done
       - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: build-log
+          path: ${{ env.PROJECT_DIR }}/build.log
+          if-no-files-found: ignore
+      - uses: actions/upload-artifact@v4
+        if: success()
         with:
           name: manda-pra-tv-navegador-debug-apk
           path: ${{ env.PROJECT_DIR }}/app/build/outputs/apk/debug/*.apk
